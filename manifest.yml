@@ -1,0 +1,157 @@
+modules:
+  # 1) Watch: every new ticket and every new comment is checked.
+  trigger:
+    - key: watchdesk-issue-created
+      function: on-issue-event
+      events:
+        - avi:jira:created:issue
+      filter:
+        ignoreSelf: true
+    - key: watchdesk-issue-commented
+      function: on-issue-event
+      events:
+        - avi:jira:commented:issue
+      filter:
+        ignoreSelf: true
+
+  # 2) See: the verdict sits on the ticket.
+  jira:issuePanel:
+    - key: watchdesk-panel
+      resource: panel
+      resolver:
+        function: resolver
+      render: native
+      title: Watchdesk
+      icon: resource:icons;watchdesk.svg
+
+  # 3) Configure: admins set away mode, trusted domains, what to act on.
+  jira:adminPage:
+    - key: watchdesk-settings
+      resource: admin
+      resolver:
+        function: resolver
+      render: native
+      title: Watchdesk
+
+  # 4) Ask: a Rovo agent with reusable actions.
+  rovo:agent:
+    - key: watchdesk-agent
+      name: Watchdesk
+      description: Spots scams, phishing, wallet-drain bait and leaked secrets in tickets, and triages while your team is away.
+      prompt: resource:prompts;agent.md
+      conversationStarters:
+        - Is this ticket a scam?
+        - What did you flag while we were away?
+        - Check this message for phishing
+        - Triage this ticket
+      actions:
+        - check-ticket
+        - check-text
+        - triage-ticket
+        - flagged-report
+        - set-away-mode
+
+  action:
+    - key: check-ticket
+      name: Check a ticket for scams
+      function: check-ticket-fn
+      actionVerb: GET
+      description: Read a Jira or JSM ticket (summary, description, recent comments) and return a safe, warn or block verdict with plain-English reasons. Does not change the ticket.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: The Jira issue key, for example SUP-42. Leave empty to use the ticket the user is viewing.
+    - key: check-text
+      name: Check text for scams
+      function: check-text-fn
+      actionVerb: GET
+      description: Check a pasted message, email, chat or link for phishing, scam links, wallet-drain bait, payment fraud and leaked secrets. Returns safe, warn or block with reasons.
+      inputs:
+        text:
+          title: Text to check
+          type: string
+          required: true
+          description: The exact message, email body or link the user wants checked.
+    - key: triage-ticket
+      name: Triage a risky ticket
+      function: triage-ticket-fn
+      actionVerb: UPDATE
+      description: Check a ticket and, if risky, add watchdesk labels, raise priority on block, and leave one internal note with the verdict. Never deletes, closes or messages customers.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: The Jira issue key to triage. Leave empty to use the ticket the user is viewing.
+    - key: flagged-report
+      name: List flagged tickets
+      function: flagged-report-fn
+      actionVerb: GET
+      description: List tickets Watchdesk flagged as warn or block, or with exposed secrets, in the last N days. Use for "what happened while I was away".
+      inputs:
+        days:
+          title: Days
+          type: integer
+          required: false
+          description: How many days back to look (1 to 90). Default 7.
+    - key: set-away-mode
+      name: Turn away mode on or off
+      function: set-away-mode-fn
+      actionVerb: UPDATE
+      description: Turn Watchdesk away mode on (automatic triage of new tickets) or off (record verdicts only). Jira admins only.
+      inputs:
+        on:
+          title: On
+          type: boolean
+          required: true
+          description: true to turn away mode on, false to turn it off.
+
+  # 5) Reuse: the read-only checks are also tools for custom Rovo Studio agents and MCP clients.
+  rovo:mcp:
+    - key: watchdesk-mcp
+      name: Watchdesk scam checks
+      tools:
+        - check-text
+        - check-ticket
+        - flagged-report
+
+  function:
+    - key: on-issue-event
+      handler: index.onIssueEvent
+    - key: resolver
+      handler: index.resolverHandler
+    - key: check-ticket-fn
+      handler: index.checkTicket
+    - key: check-text-fn
+      handler: index.checkText
+    - key: triage-ticket-fn
+      handler: index.triageTicket
+    - key: flagged-report-fn
+      handler: index.flaggedReport
+    - key: set-away-mode-fn
+      handler: index.setAwayMode
+
+resources:
+  - key: panel
+    path: src/frontend/panel.jsx
+  - key: admin
+    path: src/frontend/admin.jsx
+  - key: icons
+    path: static/icons
+  - key: prompts
+    path: prompts
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - storage:app
+
+app:
+  runtime:
+    name: nodejs22.x
+  # Placeholder. `forge register` (after D logs in) replaces this with the real app id.
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000

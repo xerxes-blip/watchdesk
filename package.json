@@ -1,0 +1,28 @@
+{
+  "name": "watchdesk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Watchdesk: a Forge app and Rovo agent that flags scam links, wallet-drain language, phishing and social engineering in Jira and JSM tickets, and triages them while the team is away.",
+  "license": "MIT",
+  "type": "commonjs",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "lint": "forge lint",
+    "lint:offline": "node ../tools/offline-lint.cjs"
+  },
+  "dependencies": {
+    "@forge/api": "^8.6.0",
+    "@forge/bridge": "^7.5.0",
+    "@forge/kvs": "^2.1.4",
+    "@forge/react": "^12.6.1",
+    "@forge/resolver": "^2.0.2",
+    "react": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^18.3.12",
+    "typescript": "^5.7.2",
+    "vitest": "^3.2.4"
+  }
+}
