@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import ForgeReconciler, { Box, Button, ButtonGroup, Heading, Inline, List, ListItem, Lozenge, SectionMessage, Spinner, Stack, Text } from '@forge/react'
+import ForgeReconciler, { Box, Button, ButtonGroup, Heading, Inline, Label, List, ListItem, Lozenge, SectionMessage, Spinner, Stack, Text, Toggle } from '@forge/react'
 import { invoke } from '@forge/bridge'
 
 const LOOK = {
@@ -16,22 +16,46 @@ function when(iso) {
 
 const App = () => {
   const [data, setData] = useState(null)
+  const [policy, setPolicy] = useState(null)
+  const [onWatch, setOnWatch] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [actions, setActions] = useState(null)
+  const [policyMsg, setPolicyMsg] = useState(null)
+
+  const applyPolicy = (r) => {
+    if (!r || r.error) return
+    if (r.policy) setPolicy(r.policy)
+    if (typeof r.onWatch === 'boolean') setOnWatch(r.onWatch)
+  }
 
   const run = async (name) => {
     setBusy(true); setError(null)
     try {
       const r = await invoke(name)
       if (r?.error) setError(r.error)
-      else { setData(r.verdict); if (r.actions) setActions(r.actions) }
+      else { setData(r.verdict); if (r.actions) setActions(r.actions); applyPolicy(r) }
     } catch (e) {
       setError('Watchdesk could not check this ticket. Try again in a moment.')
     } finally { setBusy(false) }
   }
 
-  useEffect(() => { run('getVerdict') }, [])
+  useEffect(() => {
+    run('getVerdict')
+    invoke('getPolicy').then((r) => { if (r?.error) setPolicyMsg(r.error); else applyPolicy(r) }).catch(() => {})
+  }, [])
+
+  const toggleAway = async () => {
+    if (!policy) return
+    setBusy(true); setPolicyMsg(null)
+    try {
+      const r = await invoke('setPolicy', { awayMode: !policy.awayMode })
+      if (r?.error) setPolicyMsg(r.error)
+      else applyPolicy(r)
+    } catch (e) {
+      setPolicyMsg('Could not update away mode. Try the Watchdesk page under Apps.')
+    } finally { setBusy(false) }
+  }
 
   if (!data && !error) return <Inline space="space.100" alignBlock="center"><Spinner size="small" /><Text>Watchdesk is reading this ticket…</Text></Inline>
   if (error && !data) return <SectionMessage appearance="error" title="Watchdesk"><Text>{error}</Text></SectionMessage>
@@ -72,6 +96,14 @@ const App = () => {
       )}
       {actions && <Text>{actions.length ? `Done: ${actions.join(', ')}.` : 'Nothing to do: this ticket looks safe.'}</Text>}
       {error && <Text>{error}</Text>}
+      {policy && (
+        <Inline space="space.100" alignBlock="center">
+          <Toggle id="away" isChecked={policy.awayMode} onChange={toggleAway} isDisabled={busy} />
+          <Label labelFor="away">Away mode: triage new tickets automatically</Label>
+          <Lozenge appearance={onWatch ? 'success' : 'default'}>{onWatch ? 'On watch' : 'Recording only'}</Lozenge>
+        </Inline>
+      )}
+      {policyMsg && <Text>{policyMsg}</Text>}
       <ButtonGroup>
         <Button onClick={() => run('rescan')} isDisabled={busy}>Re-check</Button>
         {data.verdict !== 'safe' && <Button appearance="primary" onClick={() => run('triageNow')} isDisabled={busy}>Triage now</Button>}

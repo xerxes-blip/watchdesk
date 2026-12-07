@@ -67,7 +67,7 @@ const RULES: Rule[] = [
   {
     id: 'fake-support', severity: 'high', title: 'Fake "support" pushing you to another chat',
     detail: 'Real support never DMs you first, and never moves you to WhatsApp or Telegram to "fix" or "validate" your wallet.',
-    patterns: [/\b(support|help\s*desk|customer\s*(care|service)|technical|tech|admin|moderator|security)\s+(team|agent|desk|department)\b/i, /\b(contact|message|dm|chat|reach)\s+(us|me|our\s+\w+)\s+(on|via|through)\s+(whatsapp|telegram|signal|discord)\b/i, /\b(validate|rectify|sync|resolve|fix|restore)\s+(your\s+)?(wallet|account|issue|transaction)\b/i, /\bwallet\s*(connect|validation|rectification|sync)\b/i, /\bopen\s+a\s+ticket\b[^.]{0,40}\b(dm|link|form)\b/i],
+    patterns: [/\b(support|help\s*desk|customer\s*(care|service)|technical|tech|admin|moderator|security)\s+(team|agent|desk|department)\b/i, /\b(contact|message|dm|chat|reach)\s+(us|me|our\s+\w+)\s+(on|via|through)\s+(whatsapp|telegram|signal|discord)\b/i, /\b(validate|rectify|sync|resolve|fix|restore)\s+(your\s+|my\s+)?(?:[\w][\w.-]{0,29}\s+){0,2}(wallet|account|issue|transaction)\b/i, /\bwallet\s*(connect|validation|rectification|sync)\b/i, /\bopen\s+a\s+ticket\b[^.]{0,40}\b(dm|link|form)\b/i],
   },
   {
     id: 'impersonation', severity: 'medium', title: 'Claims to be a bank, brand or official',

@@ -50,7 +50,7 @@ export const WORKPLACE_RULES: Rule[] = [
       /\bconnect\s+(your\s+)?(wallet|metamask|phantom|trust\s*wallet|ledger)\b/i,
       /\b(sign|approve)\b[^.!?\n]{0,30}\b(to\s+)?(claim|unlock|receive|verify|migrate|activate)\b/i,
       /\b(setapprovalforall|unlimited\s+(approval|allowance)|increaseallowance|permit2?\s+signature)\b/i,
-      /\b(migrate|upgrade|synchroni[sz]e|validate)\s+(your\s+)?(tokens?|wallet|nft|assets)\b/i,
+      /\b(migrate|upgrade|synchroni[sz]e|validate)\s+(your\s+|my\s+)?(?:[\w][\w.-]{0,29}\s+){0,2}(tokens?|wallet|nft|assets)\b/i,
       /\b(drainer|wallet\s*drain(er|ing)?)\b/i,
     ],
   },
@@ -141,7 +141,9 @@ const ASKS_TO_SEND = /\b(send|share|give|provide|tell|reply\s+with|type|enter|co
  */
 export function calibrate(findings: Finding[], text: string): Finding[] {
   const ids = new Set(findings.map((f) => f.id))
-  const strongSignals = ['seed-request', 'otp-request', 'contains-seed', 'payment', 'remote-access', 'phish-combo'].some((id) => ids.has(id)) || findings.some((f) => f.id.startsWith('link:'))
+  const linkInText = /(?:https?:\/\/|www\.)/i.test(text)
+  const walletBait = /\b(wallet|metamask|phantom|ledger|trezor|web3|dapp)\b/i.test(text)
+  const strongSignals = ['seed-request', 'otp-request', 'contains-seed', 'payment', 'remote-access', 'phish-combo'].some((id) => ids.has(id)) || findings.some((f) => f.id.startsWith('link:')) || (linkInText && walletBait)
   return findings.map((f) => {
     if (f.id === 'urgency' && !strongSignals) return { ...f, severity: 'low' }
     if (f.id === 'credentials' && !ASKS_TO_SEND.test(text)) return { ...f, severity: 'info', title: 'Mentions passwords or account details', detail: 'Normal for help-desk tickets. It only becomes a problem if someone is asked to send a password or code.' }

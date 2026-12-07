@@ -208,12 +208,18 @@ export function checkLink(input: string): ScanResult {
   const drainerHits = official ? [] : DRAINER_WORDS.filter((w) => pathAndHost.includes(w))
   // A bait word in the domain name itself, on a cheap/abused ending, is a drainer pattern even with one word.
   const hostBait = drainerHits.some((w) => p.displayHost.includes(w)) && (SUSPICIOUS_TLDS.has(p.tld) || HIGH_RISK_TLDS.has(p.tld))
-  if (drainerHits.length) {
+  // "/connect" alone is common on real products, so only flag it when the host already looks like a wallet.
+  // Do not use a raw includes("connect") — that would hit "connection" or "connecticut".
+  const connectPath = url.pathname.toLowerCase().split('/').filter(Boolean).some((seg) => /^(connect|wc|walletconnect|wallet-connect|connect-wallet)(?:[-.].*)?$/.test(seg))
+  const walletHost = /(^|[.-])(wallet|metamask|phantom|ledger|trezor|web3|dapp|nft|crypto)([.-]|$)/i.test(p.displayHost)
+  const walletConnectPath = !official && connectPath && walletHost
+  if (drainerHits.length || walletConnectPath) {
+    const bits = drainerHits.length ? drainerHits.map((w) => `"${w}"`).join(', ') : '"wallet" in the host with a /connect path'
     f.push({
       id: 'drainer-words',
-      severity: drainerHits.length >= 2 || hostBait ? 'high' : 'medium',
+      severity: drainerHits.length >= 2 || hostBait || walletConnectPath ? 'high' : 'medium',
       title: 'Uses wallet-drainer bait words',
-      detail: `Contains ${drainerHits.map((w) => `"${w}"`).join(', ')}. Fake "claim" and "airdrop" pages are the #1 way crypto wallets get emptied.`,
+      detail: `Contains ${bits}. Fake "claim", "connect" and "airdrop" pages are the #1 way crypto wallets get emptied.`,
     })
   }
   const phishHits = official ? [] : PHISH_WORDS.filter((w) => pathAndHost.includes(w) && !drainerHits.includes(w))

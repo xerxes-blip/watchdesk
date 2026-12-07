@@ -3,7 +3,8 @@ import type { Policy } from './types'
 export const DEFAULT_POLICY: Policy = {
   // The site's own host is added at runtime. Keep this list short: every entry is a blind spot.
   trustedDomains: ['atlassian.com'],
-  awayMode: false,
+  // Fresh installs start on watch so new tickets are triaged until an admin turns this off.
+  awayMode: true,
   raisePriorityOnBlock: true,
   blockPriorityName: 'Highest',
   postInternalNote: true,

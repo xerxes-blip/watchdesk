@@ -53,10 +53,19 @@ export interface AssessOptions {
   trustedDomains?: string[]
 }
 
+
+/** Keep the start and end of oversized tickets so a secret or bait at the end is still seen. */
+export function capScanText(raw: string): string {
+  if (raw.length <= MAX_SCAN_CHARS) return raw
+  const head = Math.floor(MAX_SCAN_CHARS * 0.8)
+  const tail = MAX_SCAN_CHARS - head
+  return raw.slice(0, head) + '\n\n' + raw.slice(-tail)
+}
+
 export function assessText(raw: string, opts: AssessOptions = {}): Assessment {
   const source = opts.source ?? 'text'
   const trusted = opts.trustedDomains ?? []
-  const text = (raw ?? '').slice(0, MAX_SCAN_CHARS)
+  const text = capScanText(raw ?? '')
 
   if (!text.trim()) {
     return {

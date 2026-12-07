@@ -15,6 +15,7 @@ export interface TicketText {
   priorityName?: string
   labels: string[]
   siteHost?: string
+  hasWatchdeskNote: boolean
 }
 
 async function json<T>(res: Response | { ok: boolean; status: number; json(): Promise<unknown>; text(): Promise<string> }): Promise<T> {
@@ -30,12 +31,12 @@ export async function readTicket(req: Requester, issueKeyOrId: string, maxCommen
   const comments = await json<{ comments: { id: string; body: unknown; author?: { displayName?: string } }[] }>(
     await req.requestJira(route`/rest/api/3/issue/${issueKeyOrId}/comment?maxResults=${maxComments}&orderBy=-created`),
   )
+  const commentTexts = comments.comments.map((c) => ({ label: `Comment by ${c.author?.displayName ?? 'someone'}`, text: adfToText(c.body) }))
+  const hasWatchdeskNote = commentTexts.some((c) => c.text.startsWith(NOTE_MARKER))
   const parts = [
     { label: 'Summary', text: String(issue.fields.summary ?? '') },
     { label: 'Description', text: adfToText(issue.fields.description) },
-    ...comments.comments
-      .map((c) => ({ label: `Comment by ${c.author?.displayName ?? 'someone'}`, text: adfToText(c.body) }))
-      .filter((c) => !c.text.startsWith(NOTE_MARKER)),
+    ...commentTexts.filter((c) => !c.text.startsWith(NOTE_MARKER)),
   ]
   const projectTypeKey = issue.fields.project?.projectTypeKey
   return {
@@ -46,6 +47,7 @@ export async function readTicket(req: Requester, issueKeyOrId: string, maxCommen
     priorityName: issue.fields.priority?.name,
     labels: issue.fields.labels ?? [],
     siteHost: issue.self ? new URL(issue.self).hostname : undefined,
+    hasWatchdeskNote,
   }
 }
 
@@ -86,19 +88,38 @@ export async function addLabels(issueKeyOrId: string, labels: string[]) {
   if (!res.ok) throw new Error(`Adding labels failed: ${res.status}`)
 }
 
+export interface PriorityOutcome {
+  changed: boolean
+  current?: string
+  target: string
+  /** Plain-English reason when unchanged, for the agent to repeat rather than invent. */
+  reason?: string
+}
+
 /** Raise priority to the configured name if it exists. Never lowers. */
-export async function raisePriority(issueKeyOrId: string, targetName: string, currentName?: string) {
-  if (currentName && currentName.toLowerCase() === targetName.toLowerCase()) return false
+export async function raisePriority(issueKeyOrId: string, targetName: string, currentName?: string): Promise<PriorityOutcome> {
+  const target = targetName
+  const current = currentName
+  if (current && current.toLowerCase() === target.toLowerCase()) {
+    return { changed: false, current, target, reason: `already set to ${current}` }
+  }
   const priorities = await json<{ id: string; name: string }[]>(await api.asApp().requestJira(route`/rest/api/3/priority`))
   // Jira returns priorities ordered most important first.
-  const targetIdx = priorities.findIndex((p) => p.name.toLowerCase() === targetName.toLowerCase())
-  const currentIdx = currentName ? priorities.findIndex((p) => p.name.toLowerCase() === currentName.toLowerCase()) : -1
-  if (targetIdx < 0 || (currentIdx >= 0 && currentIdx <= targetIdx)) return false
+  const targetIdx = priorities.findIndex((p) => p.name.toLowerCase() === target.toLowerCase())
+  const currentIdx = current ? priorities.findIndex((p) => p.name.toLowerCase() === current.toLowerCase()) : -1
+  if (targetIdx < 0) return { changed: false, current, target, reason: `priority ${target} is not defined on this site` }
+  if (currentIdx >= 0 && currentIdx <= targetIdx) {
+    const reason = currentIdx === 0
+      ? `already at the top rank (${current}); Watchdesk never lowers priority`
+      : `already at or above ${target} (${current}); Watchdesk never lowers priority`
+    return { changed: false, current, target, reason }
+  }
   const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKeyOrId}`, {
     method: 'PUT', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ fields: { priority: { id: priorities[targetIdx].id } } }),
   })
-  return res.ok
+  if (!res.ok) return { changed: false, current, target, reason: `could not change priority (${res.status})` }
+  return { changed: true, current, target }
 }
 
 /** Post the verdict as a comment. On JSM projects it is internal (agents only), never sent to the customer. */

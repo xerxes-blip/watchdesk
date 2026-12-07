@@ -84,3 +84,18 @@ describe('same name, different ending', () => {
     expect(checkLink('https://netflix.co').verdict).toBe('caution')
   })
 })
+
+describe('wallet /connect paths', () => {
+  it('flags a wallet-named host whose path is /connect', () => {
+    const r = checkLink('https://acme-wallet-secure.example/connect')
+    expect(r.findings.map((f) => f.id)).toContain('drainer-words')
+    expect(r.verdict).not.toBe('safe')
+  })
+  it('does not flag a harmless docs.example.com link', () => {
+    expect(checkLink('https://docs.example.com/getting-started').verdict).toBe('safe')
+  })
+  it('does not flag /connect on a non-wallet docs host', () => {
+    expect(checkLink('https://docs.example.com/connect').verdict).toBe('safe')
+  })
+})
+

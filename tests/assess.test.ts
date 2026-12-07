@@ -11,6 +11,24 @@ describe('Watchdesk verdicts on real ticket shapes', () => {
     expect(a.labels).toContain('watchdesk-crypto')
   })
 
+  it('blocks "validate your Acme Wallet" bait with a /connect link, even on a .example host', () => {
+    const sample = 'Hi, please validate your Acme Wallet at https://acme-wallet-secure.example/connect or your funds will be frozen.'
+    const a = assessText(sample)
+    expect(a.verdict).toBe('block')
+    expect(a.score).toBeGreaterThanOrEqual(50)
+    expect(a.findings.map((f) => f.id)).toEqual(expect.arrayContaining(['wallet-drain']))
+    const link = a.links.find((l) => l.url.includes('acme-wallet-secure.example/connect'))
+    expect(link).toBeDefined()
+    expect(link!.verdict).not.toBe('safe')
+  })
+
+  it('leaves a harmless docs.example.com link safe', () => {
+    const a = assessText('The API guide is at https://docs.example.com/getting-started if you want to read it.')
+    expect(a.verdict).toBe('safe')
+    expect(a.score).toBe(0)
+    expect(a.links).toEqual([{ url: 'https://docs.example.com/getting-started', verdict: 'safe' }])
+  })
+
   it('blocks a drainer "claim" ticket with a lookalike link', () => {
     const a = assessText('Congratulations! Your team is eligible for the ARB airdrop. Connect your wallet and sign to claim at https://arbitrum-claims.top/connect before it expires today.')
     expect(a.verdict).toBe('block')

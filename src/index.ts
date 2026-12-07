@@ -1,9 +1,9 @@
 import api, { route } from '@forge/api'
 import Resolver from '@forge/resolver'
 import { assessText } from './watchdesk/assess'
-import { addLabels, assessTicket, flaggedTickets, loadVerdict, postNote, raisePriority, saveVerdict } from './watchdesk/jira'
+import { addLabels, assessTicket, flaggedTickets, loadVerdict, postNote, raisePriority, saveVerdict, type PriorityOutcome } from './watchdesk/jira'
 import { isOnWatch, shouldAct } from './watchdesk/policy'
-import { getPolicy, setPolicy } from './watchdesk/store'
+import { getPolicy, listFlagged, rememberFlagged, setPolicy } from './watchdesk/store'
 import type { Policy } from './watchdesk/types'
 
 const ISSUE_KEY = /^[A-Z][A-Z0-9_]+-\d+$/
@@ -30,19 +30,46 @@ async function triage(issueKeyOrId: string, mode: 'away' | 'manual' | 'passive',
   const policy = await getPolicy()
   const { ticket, assessment } = await assessTicket(requester, issueKeyOrId, policy)
   await saveVerdict(ticket.key, assessment, mode)
+  await rememberFlagged(ticket.key, assessment, ticket.summary, mode)
   const actions: string[] = []
+  let priority: PriorityOutcome = {
+    changed: false,
+    current: ticket.priorityName,
+    target: policy.blockPriorityName,
+    reason: assessment.verdict !== 'block' ? 'not a Block verdict, so priority was left as it was' : undefined,
+  }
   if (mode !== 'passive' && shouldAct(assessment.verdict, policy)) {
     const newLabels = assessment.labels.filter((l) => !ticket.labels.includes(l))
-    if (newLabels.length) { await addLabels(ticket.key, newLabels); actions.push(`added labels ${newLabels.join(', ')}`) }
+    if (newLabels.length) {
+      try {
+        await addLabels(ticket.key, newLabels)
+        actions.push(`added labels ${newLabels.join(', ')}`)
+      } catch (e) {
+        actions.push(`could not add labels: ${(e as Error).message}`)
+      }
+    }
     if (assessment.verdict === 'block' && policy.raisePriorityOnBlock) {
-      if (await raisePriority(ticket.key, policy.blockPriorityName, ticket.priorityName)) actions.push(`raised priority to ${policy.blockPriorityName}`)
+      try {
+        priority = await raisePriority(ticket.key, policy.blockPriorityName, ticket.priorityName)
+        if (priority.changed) actions.push(`raised priority to ${policy.blockPriorityName}`)
+      } catch (e) {
+        priority = { changed: false, current: ticket.priorityName, target: policy.blockPriorityName, reason: `could not change priority: ${(e as Error).message}` }
+      }
     }
     if (policy.postInternalNote) {
-      await postNote(ticket.key, assessment, mode === 'away' ? 'away' : 'manual', ticket.isServiceDesk)
-      actions.push(ticket.isServiceDesk ? 'posted an internal note (agents only)' : 'posted a note')
+      if (ticket.hasWatchdeskNote) {
+        actions.push('internal note already present, left as is')
+      } else {
+        try {
+          await postNote(ticket.key, assessment, mode === 'away' ? 'away' : 'manual', ticket.isServiceDesk)
+          actions.push(ticket.isServiceDesk ? 'posted an internal note (agents only)' : 'posted a note')
+        } catch (e) {
+          actions.push(`could not post a note: ${(e as Error).message}`)
+        }
+      }
     }
   }
-  return { issueKey: ticket.key, assessment, actions }
+  return { issueKey: ticket.key, assessment, actions, priority }
 }
 
 // ---------- Triggers ----------
@@ -67,30 +94,42 @@ const resolver = new Resolver()
 resolver.define('getVerdict', async ({ context }) => {
   const issueKey = context?.extension?.issue?.key
   if (!issueKey) return { error: 'No issue in context' }
-  const saved = await loadVerdict(api.asUser(), issueKey)
-  if (saved) return { verdict: saved }
-  const policy = await getPolicy()
-  const { assessment } = await assessTicket(api.asUser(), issueKey, policy)
-  return { verdict: { ...assessment, mode: 'live', checkedAt: new Date().toISOString() } }
+  try {
+    const saved = await loadVerdict(api.asUser(), issueKey)
+    if (saved) return { verdict: saved }
+    const policy = await getPolicy()
+    const { assessment } = await assessTicket(api.asUser(), issueKey, policy)
+    return { verdict: { ...assessment, mode: 'live', checkedAt: new Date().toISOString() } }
+  } catch (e) {
+    return { error: 'Watchdesk could not read this ticket. Try again in a moment.' }
+  }
 })
 
 resolver.define('rescan', async ({ context }) => {
   const issueKey = context?.extension?.issue?.key
   if (!issueKey) return { error: 'No issue in context' }
-  // Read as the user first so nobody can scan a ticket they can't see.
-  const policy = await getPolicy()
-  await assessTicket(api.asUser(), issueKey, policy)
-  const r = await triage(issueKey, 'passive')
-  return { verdict: await loadVerdict(api.asUser(), r.issueKey) }
+  try {
+    // Read as the user first so nobody can scan a ticket they can't see.
+    const policy = await getPolicy()
+    await assessTicket(api.asUser(), issueKey, policy)
+    const r = await triage(issueKey, 'passive')
+    return { verdict: await loadVerdict(api.asUser(), r.issueKey) }
+  } catch (e) {
+    return { error: 'Watchdesk could not re-check this ticket. Try again in a moment.' }
+  }
 })
 
 resolver.define('triageNow', async ({ context }) => {
   const issueKey = context?.extension?.issue?.key
   if (!issueKey) return { error: 'No issue in context' }
-  const policy = await getPolicy()
-  await assessTicket(api.asUser(), issueKey, policy)
-  const r = await triage(issueKey, 'manual')
-  return { verdict: await loadVerdict(api.asUser(), r.issueKey), actions: r.actions }
+  try {
+    const policy = await getPolicy()
+    await assessTicket(api.asUser(), issueKey, policy)
+    const r = await triage(issueKey, 'manual')
+    return { verdict: await loadVerdict(api.asUser(), r.issueKey), actions: r.actions, priority: r.priority }
+  } catch (e) {
+    return { error: 'Watchdesk could not triage this ticket. Try again in a moment.' }
+  }
 })
 
 resolver.define('getPolicy', async () => ({ policy: await getPolicy(), onWatch: isOnWatch(await getPolicy()) }))
@@ -126,12 +165,38 @@ export async function triageTicket(payload: any) {
   const policy = await getPolicy()
   await assessTicket(api.asUser(), key, policy) // permission check: the user must be able to read it
   const r = await triage(key, 'manual')
-  return { issueKey: r.issueKey, verdict: r.assessment.verdict, headline: r.assessment.headline, reasons: r.assessment.reasons, actionsTaken: r.actions.length ? r.actions : ['nothing to do: ticket looks safe'] }
+  return {
+    issueKey: r.issueKey,
+    verdict: r.assessment.verdict,
+    score: r.assessment.score,
+    headline: r.assessment.headline,
+    reasons: r.assessment.reasons,
+    actionsTaken: r.actions.length ? r.actions : ['nothing to do: ticket looks safe'],
+    priority: r.priority,
+    // For the agent: only report these fields. Do not invent a score or a priority change.
+  }
 }
 
 export async function flaggedReport(payload: any) {
   const days = Number.isFinite(Number(payload?.days)) ? Number(payload.days) : 7
-  const items = await flaggedTickets(api.asUser(), days)
+  const labeled = await flaggedTickets(api.asUser(), days)
+  const recorded = await listFlagged(days)
+  const byKey = new Map<string, Record<string, unknown>>()
+  for (const i of recorded) {
+    byKey.set(i.key, {
+      key: i.key,
+      summary: i.summary,
+      verdict: i.verdict,
+      score: i.score,
+      secretExposed: i.secretExposed,
+      triaged: i.mode !== 'passive',
+    })
+  }
+  for (const i of labeled) {
+    const prev = byKey.get(i.key) ?? {}
+    byKey.set(i.key, { ...prev, ...i, triaged: true })
+  }
+  const items = [...byKey.values()]
   return { days, count: items.length, blocked: items.filter((i) => i.verdict === 'block').length, items }
 }
 

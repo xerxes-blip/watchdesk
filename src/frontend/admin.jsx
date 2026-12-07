@@ -20,7 +20,7 @@ const App = () => {
   return (
     <Stack space="space.200">
       <Heading size="medium">Watchdesk</Heading>
-      <Text>Watchdesk checks new tickets and comments for scam links, phishing, wallet-drain bait, payment-detail fraud and leaked secrets. When the team is away, it labels risky tickets, raises priority on blocks and leaves an internal note. It never deletes tickets or contacts customers.</Text>
+      <Text>Watchdesk checks new tickets and comments for scam links, phishing, wallet-drain bait, payment-detail fraud and leaked secrets. When the team is away, it labels risky tickets, raises priority on blocks and leaves an internal note. It never deletes tickets or contacts customers. You can also turn away mode on or off from the Watchdesk panel on a ticket, or from Watchdesk under Apps.</Text>
       <Inline space="space.100" alignBlock="center">
         <Text>Status:</Text>
         <Lozenge appearance={state.onWatch ? 'success' : 'default'}>{state.onWatch ? 'On watch' : 'Recording only'}</Lozenge>

@@ -1,3 +1,9 @@
 node_modules/
 .env
 *.log
+.forge.env
+
+.forge.env*
+*.env
+dist/
+coverage/

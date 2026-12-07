@@ -1,4 +1,4 @@
-# Watchdesk
+# WatchDesk
 
 **A Rovo agent that keeps watch on your Jira and Jira Service Management queue while your team is away.**
 
@@ -27,6 +27,9 @@ Built for Atlassian Codegeist 2026 on Forge. Detection engine ported from STANDB
 Data stays in Atlassian: verdicts are stored as an issue property (`watchdesk.verdict`) and settings in
 Forge KVS. No egress, no third-party services, no LLM calls of its own.
 
+## Install and try it
+Judges and testers: see [Install and test WatchDesk](../docs/INSTALL.md) for the production install link, a short test path, and how to open the panel and the Rovo agent.
+
 ## Develop
 ```bash
 npm install
@@ -36,6 +39,11 @@ node ../tools/offline-lint.cjs   # manifest validation + client-side Forge lint,
 # after `forge login`:
 forge register && forge deploy && forge install --site <your-site>.atlassian.net --product jira
 ```
+
+## Vendor and privacy
+The app is published by **WatchDesk**. Privacy policy: https://watchdesk-virid.vercel.app/privacy
+Terms of use: https://watchdesk-virid.vercel.app/terms
+Contact: obasinoble11495@gmail.com
 
 ## License
 MIT

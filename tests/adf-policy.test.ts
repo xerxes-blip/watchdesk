@@ -38,7 +38,7 @@ describe('policy', () => {
   })
   it('away mode and quiet hours', () => {
     expect(isOnWatch({ ...DEFAULT_POLICY, awayMode: true })).toBe(true)
-    const q = { ...DEFAULT_POLICY, quietHours: { start: 22, end: 7, utcOffsetMinutes: 60 } }
+    const q = { ...DEFAULT_POLICY, awayMode: false, quietHours: { start: 22, end: 7, utcOffsetMinutes: 60 } }
     expect(isOnWatch(q, new Date('2026-12-07T23:30:00Z'))).toBe(true) // 00:30 Lagos
     expect(isOnWatch(q, new Date('2026-12-07T11:00:00Z'))).toBe(false) // 12:00 Lagos
   })
