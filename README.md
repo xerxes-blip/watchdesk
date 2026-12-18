@@ -28,7 +28,7 @@ Data stays in Atlassian: verdicts are stored as an issue property (`watchdesk.ve
 Forge KVS. No egress, no third-party services, no LLM calls of its own.
 
 ## Install and try it
-Judges and testers: see [Install and test WatchDesk](../docs/INSTALL.md) for the production install link, a short test path, and how to open the panel and the Rovo agent.
+Judges and testers: see [Install and test WatchDesk](docs/INSTALL.md) for the production install link, a short test path, and how to open the panel and the Rovo agent.
 
 ## Develop
 ```bash
